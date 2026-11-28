@@ -24,7 +24,7 @@ def search_external_cards(
     params = {"term": search_term}
 
     if category and category.strip() and category.lower() != "todas":
-        where_clauses.append("category ILIKE :category")
+        where_clauses.append("(category ILIKE :category OR rarity ILIKE :category)")
         params["category"] = f"%{category.strip()}%"
 
     where_str = " AND ".join(where_clauses)
