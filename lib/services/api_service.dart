@@ -269,7 +269,10 @@ class ApiService {
     String query, {
     String? category,
   }) async {
-    final params = {'q': query.trim()};
+    final params = <String, String>{};
+    if (query.trim().isNotEmpty) {
+      params['q'] = query.trim();
+    }
     if (category != null && category.trim().isNotEmpty && category != 'Todas') {
       params['category'] = category.trim();
     }

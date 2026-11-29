@@ -17,24 +17,45 @@ router = APIRouter(prefix="/cards", tags=["Cartas"])
 # Los valores salen de los datos reales de tcgdex_cards: category = Pokémon /
 # Entrenador / Energía, y rarity = Común, Uncommon, Rara, Ultra Rara, etc.
 CATEGORY_FILTERS = {
-    "pokémon": "Pokémon",
-    "entrenador": "Entrenador",
-    "energía": "Energía",
+    "pokémon": ["Pokémon", "PokÃ©mon", "Pokemon"],
+    "entrenador": ["Entrenador", "Trainer"],
+    "energía": ["Energía", "EnergÃ­a", "Energy"],
 }
 
 RARITY_FILTERS = {
-    "común": ["Común"],
-    "poco común": ["Uncommon", "Poco común"],
-    "rara": ["Rara"],
-    "holo rara": ["Holo Rara"],
-    "ultra rara": ["Ultra Rara"],
-    "rara secreta": ["Rara Secreta"],
-    "promo": ["Promo"],
+    "común": ["Común", "ComÃºn", "Common", "Comun"],
+    "poco común": ["Uncommon", "Poco común", "Poco comÃºn"],
+    "rara": ["Rara", "Rare", "Rara Holo", "Rare Holo", "Holo Rare"],
+    "holo rara": ["Holo Rara", "Rare Holo", "Holo Rare"],
+    "ultra rara": ["Ultra Rara", "Ultra Rare"],
+    "rara secreta": ["Rara Secreta", "Secret Rare"],
+    "promo": ["Promo", "Promotion", "Promotional"],
 }
 
 
 def _normalize(value: str) -> str:
+    value = _repair_text(value)
     return unicodedata.normalize("NFC", value.strip()).lower()
+
+
+def _repair_text(value: Optional[str]) -> str:
+    if not value:
+        return ""
+    text_value = str(value)
+    replacements = {
+        "PokÃ©mon": "Pokémon",
+        "PokÃƒÂ©mon": "Pokémon",
+        "ComÃºn": "Común",
+        "ComÃƒÂºn": "Común",
+        "Poco comÃºn": "Poco común",
+        "Poco comÃƒÂºn": "Poco común",
+        "EnergÃ­a": "Energía",
+        "EnergÃƒÂ­a": "Energía",
+        "promociÃ³n": "promoción",
+    }
+    for broken, fixed in replacements.items():
+        text_value = text_value.replace(broken, fixed)
+    return unicodedata.normalize("NFC", text_value)
 
 
 def build_tcgdex_filters(q: Optional[str], category: Optional[str]):
@@ -52,8 +73,11 @@ def build_tcgdex_filters(q: Optional[str], category: Optional[str]):
     key = _normalize(category) if category else ""
     if key and key != "todas":
         if key in CATEGORY_FILTERS:
-            where_clauses.append("lower(category) = lower(:cat)")
-            params["cat"] = CATEGORY_FILTERS[key]
+            placeholders = []
+            for i, name in enumerate(CATEGORY_FILTERS[key]):
+                params[f"cat{i}"] = name
+                placeholders.append(f"lower(:cat{i})")
+            where_clauses.append(f"lower(category) IN ({', '.join(placeholders)})")
         elif key in RARITY_FILTERS:
             placeholders = []
             for i, name in enumerate(RARITY_FILTERS[key]):
@@ -114,7 +138,14 @@ def search_external_cards(
         params
     ).mappings().all()
 
-    return [dict(card) for card in results]
+    repaired_results = []
+    for card in results:
+        repaired = dict(card)
+        for field in ("name", "category", "rarity", "set_name", "stage", "illustrator"):
+            if field in repaired:
+                repaired[field] = _repair_text(repaired[field]) or repaired[field]
+        repaired_results.append(repaired)
+    return repaired_results
 
 
 # BUSCAR CARTAS PERSONALIZADAS

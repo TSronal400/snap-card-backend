@@ -37,6 +37,18 @@ class NetworkImageWithRetry extends StatefulWidget {
 class _NetworkImageWithRetryState extends State<NetworkImageWithRetry> {
   int _currentIndex = 0;
   Key _imageKey = UniqueKey();
+  bool _exhausted = false;
+
+  @override
+  void didUpdateWidget(covariant NetworkImageWithRetry oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.imageUrl != widget.imageUrl ||
+        oldWidget.alternativeImages != widget.alternativeImages) {
+      _currentIndex = 0;
+      _exhausted = false;
+      _imageKey = UniqueKey();
+    }
+  }
 
   List<String> get _urls {
     final list = <String>[];
@@ -62,13 +74,16 @@ class _NetworkImageWithRetryState extends State<NetworkImageWithRetry> {
   }
 
   void _handleError() {
+    final urls = _urls;
+    if (_currentIndex >= urls.length - 1) {
+      setState(() {
+        _exhausted = true;
+      });
+      return;
+    }
     setState(() {
-      if (_currentIndex < _urls.length - 1) {
-        _currentIndex++;
-        _imageKey = UniqueKey();
-      } else {
-        _currentIndex = 0;
-      }
+      _currentIndex++;
+      _imageKey = UniqueKey();
     });
   }
 
@@ -82,6 +97,31 @@ class _NetworkImageWithRetryState extends State<NetworkImageWithRetry> {
   @override
   Widget build(BuildContext context) {
     final urls = _urls;
+    if (_exhausted) {
+      return Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: 0.25),
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(Icons.style, size: 40, color: Color(0xFFFFB13B)),
+            const SizedBox(height: 6),
+            const Text(
+              'Vista previa no disponible',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: Colors.white70,
+                fontSize: 10,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     if (urls.isEmpty) {
       return Icon(widget.fallbackIcon, size: widget.height ?? 52, color: Colors.white70);
     }

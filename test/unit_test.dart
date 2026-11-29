@@ -60,6 +60,30 @@ void main() {
         card.alternativeImages.any((url) => url.contains('tcgdex.net') || url.contains('pokemontcg.io')),
         true,
       );
+      expect(
+        card.alternativeImages.any((url) => url.contains('/30th/040/') || url.contains('/30th/040_hires')),
+        true,
+      );
+    });
+
+    test('5. Corrección de codificación y rutas de cartas sin imagen', () {
+      final card = TcgdexCard.fromJson({
+        'id': 'smp-SM170',
+        'name': 'Detective Pikachu',
+        'category': 'PokÃ©mon',
+        'rarity': 'Promo',
+        'image': null,
+        'set_id': 'smp',
+        'local_id': 'SM170',
+      });
+
+      expect(card.category, 'Pokémon');
+      expect(card.rarity, 'Promo');
+      expect(card.imageUrl, 'https://assets.tcgdex.net/es/smp-SM170/high.png');
+      expect(
+        card.alternativeImages.any((url) => url.contains('/smp/SM170/high.png')),
+        true,
+      );
     });
 
     testWidgets('3. Prueba de Pantallas Principales (Smoke Test - WelcomeScreen)', (WidgetTester tester) async {
