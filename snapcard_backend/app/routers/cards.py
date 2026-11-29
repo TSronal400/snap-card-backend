@@ -96,6 +96,17 @@ def normalize_filter_values(
     return sorted(normalized_values.values(), key=_normalize)
 
 
+def _get_tcgdex_categories(db: Session) -> List[str]:
+    categories = db.execute(text("""
+        SELECT DISTINCT category
+        FROM public.tcgdex_cards
+        WHERE category IS NOT NULL AND btrim(category) <> ''
+    """)).scalars().all()
+    return normalize_filter_values(
+        categories, CATEGORY_FILTERS, CATEGORY_FILTER_LABELS
+    )
+
+
 def build_tcgdex_filters(q: Optional[str], category: Optional[str]):
     """Arma el WHERE y los parámetros de la búsqueda en tcgdex_cards."""
     where_clauses = []
@@ -132,11 +143,6 @@ def build_tcgdex_filters(q: Optional[str], category: Optional[str]):
 
 @router.get("/tcgdex/filters")
 def get_tcgdex_filters(db: Session = Depends(get_db)):
-    categories = db.execute(text("""
-        SELECT DISTINCT category
-        FROM public.tcgdex_cards
-        WHERE category IS NOT NULL AND btrim(category) <> ''
-    """)).scalars().all()
     rarities = db.execute(text("""
         SELECT DISTINCT rarity
         FROM public.tcgdex_cards
@@ -144,9 +150,7 @@ def get_tcgdex_filters(db: Session = Depends(get_db)):
     """)).scalars().all()
 
     return {
-        "categories": normalize_filter_values(
-            categories, CATEGORY_FILTERS, CATEGORY_FILTER_LABELS
-        ),
+        "categories": _get_tcgdex_categories(db),
         "rarities": normalize_filter_values(
             rarities, RARITY_FILTERS, RARITY_FILTER_LABELS
         ),
@@ -246,8 +250,7 @@ def get_all_cards(db: Session = Depends(get_db)):
 # OBTENER CATEGORÍAS
 @router.get("/categories", response_model=List[str])
 def get_categories(db: Session = Depends(get_db)):
-    categories = db.scalars(select(Card.category).distinct()).all()
-    return list(categories)
+    return _get_tcgdex_categories(db)
 
 
 # CREAR CARTA PERSONALIZADA

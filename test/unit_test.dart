@@ -89,14 +89,21 @@ void main() {
     testWidgets('Permite reintentar una imagen de red fallida', (WidgetTester tester) async {
       await tester.pumpWidget(
         const MaterialApp(
-          home: NetworkImageWithRetry(
-            imageUrl: 'https://invalid.example/card.png',
+          home: Center(
+            child: NetworkImageWithRetry(
+              imageUrl: 'https://invalid.example/card.png',
+              height: 120,
+            ),
           ),
         ),
       );
       await tester.pumpAndSettle();
 
+      final imageFrame = find.byWidgetPredicate(
+        (widget) => widget is SizedBox && widget.height == 120,
+      );
       expect(find.text('Tocar para reintentar'), findsOneWidget);
+      expect(tester.getSize(imageFrame).height, 120);
       final firstImageKey = tester.widget<Image>(find.byType(Image)).key;
 
       await tester.tap(find.text('Tocar para reintentar'));
@@ -104,6 +111,7 @@ void main() {
 
       final retriedImageKey = tester.widget<Image>(find.byType(Image)).key;
       expect(retriedImageKey, isNot(firstImageKey));
+      expect(tester.getSize(imageFrame).height, 120);
     });
 
     testWidgets('3. Prueba de Pantallas Principales (Smoke Test - WelcomeScreen)', (WidgetTester tester) async {

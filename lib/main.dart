@@ -136,45 +136,65 @@ class _NetworkImageWithRetryState extends State<NetworkImageWithRetry> {
     );
   }
 
+  Widget _withImageHeight(Widget child) {
+    if (widget.height == null) return child;
+    return SizedBox(height: widget.height, child: child);
+  }
+
   @override
   Widget build(BuildContext context) {
     final urls = _urls;
     if (_exhausted) {
-      return _buildRetryPlaceholder();
+      return _withImageHeight(_buildRetryPlaceholder());
     }
     if (urls.isEmpty) {
-      return Icon(widget.fallbackIcon, size: widget.height ?? 52, color: Colors.white70);
+      return _withImageHeight(
+        Icon(widget.fallbackIcon, size: widget.height ?? 52, color: Colors.white70),
+      );
     }
 
     final currentUrl = urls[_currentIndex];
 
     if (currentUrl.startsWith('http://') || currentUrl.startsWith('https://')) {
-      return Image.network(
-        currentUrl,
-        key: _imageKey,
-        height: widget.height,
-        fit: widget.fit,
-        headers: const {'User-Agent': 'SnapCard/1.0'},
-        errorBuilder: (context, error, stackTrace) {
-          if (_currentIndex < urls.length - 1) {
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (mounted) _handleError();
-            });
-            return const SizedBox.shrink();
-          }
+      return _withImageHeight(
+        Image.network(
+          currentUrl,
+          key: _imageKey,
+          height: widget.height,
+          fit: widget.fit,
+          headers: const {'User-Agent': 'SnapCard/1.0'},
+          errorBuilder: (context, error, stackTrace) {
+            if (_currentIndex < urls.length - 1) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted) _handleError();
+              });
+              return const Center(
+                child: SizedBox(
+                  width: 24,
+                  height: 24,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Color(0xFFFFB13B),
+                  ),
+                ),
+              );
+            }
 
-          return _buildRetryPlaceholder();
-        },
+            return _buildRetryPlaceholder();
+          },
+        ),
       );
     } else {
-      return Image.file(
-        File(currentUrl),
-        key: _imageKey,
-        height: widget.height,
-        fit: widget.fit,
-        errorBuilder: (context, error, stackTrace) {
-          return Icon(widget.fallbackIcon, size: widget.height ?? 52, color: Colors.white70);
-        },
+      return _withImageHeight(
+        Image.file(
+          File(currentUrl),
+          key: _imageKey,
+          height: widget.height,
+          fit: widget.fit,
+          errorBuilder: (context, error, stackTrace) {
+            return Icon(widget.fallbackIcon, size: widget.height ?? 52, color: Colors.white70);
+          },
+        ),
       );
     }
   }
@@ -1144,7 +1164,7 @@ else
   void _confirmDeleteCard(dynamic card) {
     showDialog(
       context: context,
-      builder: (context) {
+      builder: (dialogContext) {
         return AlertDialog(
           backgroundColor: const Color(0xFF21120E),
           title: const Text(
@@ -1157,7 +1177,7 @@ else
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(context),
+              onPressed: () => Navigator.pop(dialogContext),
               child: const Text(
                 'Cancelar',
                 style: TextStyle(color: Colors.white54),
@@ -1165,7 +1185,7 @@ else
             ),
             FilledButton(
               onPressed: () async {
-                Navigator.pop(context);
+                Navigator.pop(dialogContext);
 
                 try {
                   if (card is TcgdexCard) {
@@ -1213,7 +1233,7 @@ else
   void _confirmDeleteWishlistCard(TcgdexCard card) {
     showDialog(
       context: context,
-      builder: (context) {
+      builder: (dialogContext) {
         return AlertDialog(
           backgroundColor: const Color(0xFF21120E),
           title: const Text(
@@ -1226,7 +1246,7 @@ else
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(context),
+              onPressed: () => Navigator.pop(dialogContext),
               child: const Text(
                 'Cancelar',
                 style: TextStyle(color: Colors.white54),
@@ -1234,7 +1254,7 @@ else
             ),
             FilledButton(
               onPressed: () async {
-                Navigator.pop(context);
+                Navigator.pop(dialogContext);
 
                 try {
                   await ApiService.removeTcgdexCardFromWishlist(
@@ -1367,7 +1387,7 @@ else
                 child: buildCardImage(
                   card.imageUrl,
                   Icons.style,
-                  alternativeImages: card is TcgdexCard ? (card as TcgdexCard).alternativeImages : null,
+                  alternativeImages: card.alternativeImages,
                 ),
               ),
             ),
@@ -1640,42 +1660,13 @@ else
                                       Expanded(
                                         flex: 4,
                                         child: Center(
-                                          child: imageUrl.isNotEmpty
-                                              ? Image.network(
-                                                  imageUrl,
-                                                  fit: BoxFit.contain,
-                                                  errorBuilder: (
-                                                    context,
-                                                    error,
-                                                    stackTrace,
-                                                  ) {
-                                                    return Column(
-                                                      mainAxisAlignment: MainAxisAlignment.center,
-                                                      children: [
-                                                        const Icon(
-                                                          Icons.cloud_download_outlined,
-                                                          size: 32,
-                                                          color: Colors.white70,
-                                                        ),
-                                                        const SizedBox(height: 4),
-                                                        const Text(
-                                                          'Descargar imagen',
-                                                          textAlign: TextAlign.center,
-                                                          style: TextStyle(
-                                                            color: Colors.white70,
-                                                            fontSize: 9,
-                                                            fontWeight: FontWeight.bold,
-                                                          ),
-                                                        ),
-                                                      ],
-                                                    );
-                                                  },
-                                                )
-                                              : Icon(
-                                                  icon,
-                                                  size: 52,
-                                                  color: Colors.white,
-                                                ),
+                                          child: buildCardImage(
+                                            imageUrl,
+                                            icon,
+                                            alternativeImages: card is TcgdexCard
+                                                ? card.alternativeImages
+                                                : null,
+                                          ),
                                         ),
                                       ),
                                       const Spacer(),
@@ -1802,7 +1793,7 @@ class _ScannerScreenState extends State<ScannerScreen> {
   final ImagePicker _picker = ImagePicker();
 
 
-  Future<void> realScan(BuildContext context) async {
+  Future<void> realScan() async {
     try {
       // Abrir la cámara y tomar la fotografía.
       final XFile? image = await _picker.pickImage(
@@ -2270,7 +2261,7 @@ class _ScannerScreenState extends State<ScannerScreen> {
                 width: double.infinity,
                 height: 52,
                 child: FilledButton.icon(
-                  onPressed: isScanning ? null : () => realScan(context),
+                  onPressed: isScanning ? null : realScan,
                   icon: const Icon(Icons.camera_alt),
                   label: const Text(
                     'Escanear (Cámara)',
@@ -2372,26 +2363,6 @@ class _SearchScreenState extends State<SearchScreen> {
           filtersErrorMessage =
               'No se pudieron actualizar los filtros; se muestran los filtros predeterminados.';
         });
-      }
-    }
-  }
-
-  Future<void> _precacheImages(List<TcgdexCard> cards) async {
-    for (final card in cards.take(10)) {
-      final urls = <String>[];
-      if (card.imageUrl.isNotEmpty) urls.add(card.imageUrl);
-      urls.addAll(card.alternativeImages);
-
-      for (final url in urls) {
-        if (url.startsWith('http://') || url.startsWith('https://')) {
-          try {
-            await precacheImage(
-              NetworkImage(url, headers: const {'User-Agent': 'SnapCard/1.0'}),
-              context,
-            );
-            break;
-          } catch (_) {}
-        }
       }
     }
   }
@@ -4292,7 +4263,7 @@ class _CardDetailScreenState extends State<CardDetailScreen> {
       card.imageUrl,
       Icons.style,
       height: 330,
-      alternativeImages: card is TcgdexCard ? (card as TcgdexCard).alternativeImages : null,
+      alternativeImages: card.alternativeImages,
     ),
   ),
 ),

@@ -5,6 +5,7 @@ from app.routers.cards import (
     CATEGORY_FILTER_LABELS,
     RARITY_FILTERS,
     RARITY_FILTER_LABELS,
+    get_categories,
     get_tcgdex_filters,
     normalize_filter_values,
 )
@@ -53,6 +54,12 @@ class TcgdexFilterTests(unittest.TestCase):
                 "categories": ["Entrenador", "Pokémon", "Special Type"],
                 "rarities": ["Común", "Pikachu Rare"],
             },
+        )
+
+    def test_categories_endpoint_uses_tcgdex_categories(self):
+        self.assertEqual(
+            get_categories(db=_Session()),
+            ["Entrenador", "Pokémon", "Special Type"],
         )
 
 
