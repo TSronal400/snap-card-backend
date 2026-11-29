@@ -90,37 +90,57 @@ class _NetworkImageWithRetryState extends State<NetworkImageWithRetry> {
   void _retry() {
     setState(() {
       _currentIndex = 0;
+      _exhausted = false;
       _imageKey = UniqueKey();
     });
+  }
+
+  Widget _buildRetryPlaceholder() {
+    return Semantics(
+      button: true,
+      label: 'Imagen no disponible. Toca para reintentar.',
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: _retry,
+          borderRadius: BorderRadius.circular(14),
+          child: Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: 0.25),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(
+                  Icons.refresh,
+                  size: 40,
+                  color: Color(0xFFFFB13B),
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  'Tocar para reintentar',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: Color(0xFFFFB13B),
+                    fontSize: 10,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final urls = _urls;
     if (_exhausted) {
-      return Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: Colors.black.withValues(alpha: 0.25),
-          borderRadius: BorderRadius.circular(14),
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(Icons.style, size: 40, color: Color(0xFFFFB13B)),
-            const SizedBox(height: 6),
-            const Text(
-              'Vista previa no disponible',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: Colors.white70,
-                fontSize: 10,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ],
-        ),
-      );
+      return _buildRetryPlaceholder();
     }
     if (urls.isEmpty) {
       return Icon(widget.fallbackIcon, size: widget.height ?? 52, color: Colors.white70);
@@ -143,33 +163,7 @@ class _NetworkImageWithRetryState extends State<NetworkImageWithRetry> {
             return const SizedBox.shrink();
           }
 
-          return Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: Colors.black.withValues(alpha: 0.25),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Icon(
-                  Icons.style,
-                  size: 40,
-                  color: Color(0xFFFFB13B),
-                ),
-                const SizedBox(height: 6),
-                const Text(
-                  'Vista previa no disponible',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: Colors.white70,
-                    fontSize: 10,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ],
-            ),
-          );
+          return _buildRetryPlaceholder();
         },
       );
     } else {
@@ -2315,9 +2309,7 @@ class _SearchScreenState extends State<SearchScreen> {
   final TextEditingController searchController = TextEditingController();
   Timer? _debounce;
   List<TcgdexCard> searchResults = [];
-  // Filtros alineados con los datos de TCGdex (categoría y rareza).
-  // Las etiquetas deben coincidir con las del backend (routers/cards.py).
-  final List<String> categories = const [
+  static const List<String> _fallbackFilters = [
     'Todas',
     'Pokémon',
     'Entrenador',
@@ -2330,9 +2322,11 @@ class _SearchScreenState extends State<SearchScreen> {
     'Rara Secreta',
     'Promo',
   ];
+  List<String> categories = _fallbackFilters;
   String selectedCategory = 'Todas';
   bool isLoading = false;
   String? errorMessage;
+  String? filtersErrorMessage;
   int _searchSeq = 0;
 
   // true cuando no hay texto escrito ni filtro elegido.
@@ -2343,6 +2337,7 @@ class _SearchScreenState extends State<SearchScreen> {
   void initState() {
     super.initState();
     _performSearch();
+    _loadTcgdexFilters();
   }
 
   @override
@@ -2350,6 +2345,35 @@ class _SearchScreenState extends State<SearchScreen> {
     _debounce?.cancel();
     searchController.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadTcgdexFilters() async {
+    try {
+      final filters = await ApiService.getTcgdexFilters();
+      final dynamicFilters = {
+        'Todas',
+        ...filters['categories']!,
+        ...filters['rarities']!,
+      }.toList();
+      final selectionWasRemoved =
+          selectedCategory != 'Todas' && !dynamicFilters.contains(selectedCategory);
+
+      if (!mounted) return;
+      setState(() {
+        categories = dynamicFilters;
+        filtersErrorMessage = null;
+        if (selectionWasRemoved) selectedCategory = 'Todas';
+      });
+
+      if (selectionWasRemoved) _performSearch();
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          filtersErrorMessage =
+              'No se pudieron actualizar los filtros; se muestran los filtros predeterminados.';
+        });
+      }
+    }
   }
 
   Future<void> _precacheImages(List<TcgdexCard> cards) async {
@@ -2547,6 +2571,17 @@ class _SearchScreenState extends State<SearchScreen> {
                 },
               ),
             ),
+            if (filtersErrorMessage != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  filtersErrorMessage!,
+                  style: const TextStyle(
+                    color: Colors.amber,
+                    fontSize: 11,
+                  ),
+                ),
+              ),
             const SizedBox(height: 18),
             Expanded(
               child: isLoading

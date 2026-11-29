@@ -1,6 +1,6 @@
 
 import unicodedata
-from typing import List, Optional
+from typing import Dict, Iterable, List, Optional
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy import select, or_, text
 from sqlalchemy.orm import Session
@@ -32,6 +32,22 @@ RARITY_FILTERS = {
     "promo": ["Promo", "Promotion", "Promotional"],
 }
 
+CATEGORY_FILTER_LABELS = {
+    "pokémon": "Pokémon",
+    "entrenador": "Entrenador",
+    "energía": "Energía",
+}
+
+RARITY_FILTER_LABELS = {
+    "común": "Común",
+    "poco común": "Poco común",
+    "rara": "Rara",
+    "holo rara": "Holo Rara",
+    "ultra rara": "Ultra Rara",
+    "rara secreta": "Rara Secreta",
+    "promo": "Promo",
+}
+
 
 def _normalize(value: str) -> str:
     value = _repair_text(value)
@@ -56,6 +72,28 @@ def _repair_text(value: Optional[str]) -> str:
     for broken, fixed in replacements.items():
         text_value = text_value.replace(broken, fixed)
     return unicodedata.normalize("NFC", text_value)
+
+
+def normalize_filter_values(
+    values: Iterable[Optional[str]],
+    aliases: Dict[str, List[str]],
+    labels: Dict[str, str],
+) -> List[str]:
+    alias_to_label = {}
+    for key, variants in aliases.items():
+        label = labels[key]
+        for variant in [key, label, *variants]:
+            alias_to_label[_normalize(variant)] = label
+
+    normalized_values = {}
+    for value in values:
+        raw_value = _repair_text(value).strip()
+        if not raw_value:
+            continue
+        label = alias_to_label.get(_normalize(raw_value), raw_value)
+        normalized_values[_normalize(label)] = label
+
+    return sorted(normalized_values.values(), key=_normalize)
 
 
 def build_tcgdex_filters(q: Optional[str], category: Optional[str]):
@@ -90,6 +128,29 @@ def build_tcgdex_filters(q: Optional[str], category: Optional[str]):
             params["cat"] = f"%{category.strip()}%"
 
     return where_clauses, params, bool(text_query)
+
+
+@router.get("/tcgdex/filters")
+def get_tcgdex_filters(db: Session = Depends(get_db)):
+    categories = db.execute(text("""
+        SELECT DISTINCT category
+        FROM public.tcgdex_cards
+        WHERE category IS NOT NULL AND btrim(category) <> ''
+    """)).scalars().all()
+    rarities = db.execute(text("""
+        SELECT DISTINCT rarity
+        FROM public.tcgdex_cards
+        WHERE rarity IS NOT NULL AND btrim(rarity) <> ''
+    """)).scalars().all()
+
+    return {
+        "categories": normalize_filter_values(
+            categories, CATEGORY_FILTERS, CATEGORY_FILTER_LABELS
+        ),
+        "rarities": normalize_filter_values(
+            rarities, RARITY_FILTERS, RARITY_FILTER_LABELS
+        ),
+    }
 
 
 # BUSCAR CARTAS EN EL CATÁLOGO TCGDEX DE SUPABASE

@@ -301,22 +301,38 @@ class ApiService {
     }
   }
 
-  /// Obtener categorías únicas de cartas
-  static Future<List<String>> getCategories() async {
-    try {
-      final response = await http.get(
-        Uri.parse('$baseUrl/cards/categories'),
-        headers: {'Content-Type': 'application/json'},
-      );
+  /// Obtener filtros normalizados del catálogo TCGdex
+  static Future<Map<String, List<String>>> getTcgdexFilters() async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/cards/tcgdex/filters'),
+      headers: {'Content-Type': 'application/json'},
+    );
 
-      if (response.statusCode == 200) {
-        final List list = jsonDecode(response.body) as List;
+    if (response.statusCode != 200) {
+      throw ApiException('Error al cargar filtros de TCGdex');
+    }
 
-        return list.map((item) => item.toString()).toList();
+    final data = jsonDecode(response.body);
+    if (data is! Map<String, dynamic>) {
+      throw ApiException('Respuesta inválida al cargar filtros de TCGdex');
+    }
+
+    List<String> readFilterList(String key) {
+      final values = data[key];
+      if (values is! List || values.any((value) => value is! String)) {
+        throw ApiException('Formato inválido para los filtros de TCGdex');
       }
-    } catch (_) {}
+      return values
+          .cast<String>()
+          .map((value) => value.trim())
+          .where((value) => value.isNotEmpty)
+          .toList();
+    }
 
-    return ['Legendaria', 'Épica', 'Rara', 'Especial'];
+    return {
+      'categories': readFilterList('categories'),
+      'rarities': readFilterList('rarities'),
+    };
   }
 
   /// Consultar al Asistente IA (POST /ai/chat)

@@ -86,6 +86,26 @@ void main() {
       );
     });
 
+    testWidgets('Permite reintentar una imagen de red fallida', (WidgetTester tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: NetworkImageWithRetry(
+            imageUrl: 'https://invalid.example/card.png',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Tocar para reintentar'), findsOneWidget);
+      final firstImageKey = tester.widget<Image>(find.byType(Image)).key;
+
+      await tester.tap(find.text('Tocar para reintentar'));
+      await tester.pump();
+
+      final retriedImageKey = tester.widget<Image>(find.byType(Image)).key;
+      expect(retriedImageKey, isNot(firstImageKey));
+    });
+
     testWidgets('3. Prueba de Pantallas Principales (Smoke Test - WelcomeScreen)', (WidgetTester tester) async {
       await tester.pumpWidget(const SnapCardApp());
       expect(find.byType(MaterialApp), findsOneWidget);
