@@ -40,31 +40,6 @@ class TcgdexCard {
     final localId = json['local_id']?.toString() ?? '';
     final rawTypes = json['types'];
 
-    // 1. PRIMARIA: Mantener exactamente la ruta original de la base de datos que funcionaba para la mayoría
-    String primaryImage = '';
-    if (image.trim().isNotEmpty) {
-      String img = image.trim();
-      if (!img.endsWith('.png') && !img.endsWith('.jpg')) {
-        primaryImage = '$img/high.png';
-      } else {
-        primaryImage = img;
-      }
-    } else if (id.isNotEmpty) {
-      primaryImage = 'https://assets.tcgdex.net/es/$id/high.png';
-    } else {
-      primaryImage = 'https://product-images.tcgplayer.com/fit-in/400x400/placeholder.jpg';
-    }
-
-    // 2. ALTERNATIVAS ROBUSTAS: Combinar AMBAS (es y en), alta y baja resolución para que ninguna se quede sin cargar
-    final List<String> altImages = [];
-
-    if (id.isNotEmpty) {
-      altImages.add('https://assets.tcgdex.net/es/$id/high.png');
-      altImages.add('https://assets.tcgdex.net/en/$id/high.png');
-      altImages.add('https://assets.tcgdex.net/es/$id/low.png');
-      altImages.add('https://assets.tcgdex.net/en/$id/low.png');
-    }
-
     String sId = setId;
     String lId = localId;
     if (id.contains('-')) {
@@ -73,14 +48,25 @@ class TcgdexCard {
       if (lId.isEmpty) lId = parts.sublist(1).join('-');
     }
 
-    if (sId.isNotEmpty && lId.isNotEmpty) {
-      altImages.add('https://assets.tcgdex.net/es/$sId/$lId/high.png');
-      altImages.add('https://assets.tcgdex.net/en/$sId/$lId/high.png');
-      altImages.add('https://images.pokemontcg.io/$sId/${lId}_hires.png');
-      altImages.add('https://images.pokemontcg.io/$sId/$lId.png');
+    // 1. PRIMARIA DIRECTA ULTRA RÁPIDA
+    String primaryImage = '';
+    if (image.trim().isNotEmpty) {
+      String img = image.trim();
+      primaryImage = img.endsWith('.png') || img.endsWith('.jpg') ? img : '$img/high.png';
+    } else if (id.isNotEmpty) {
+      primaryImage = 'https://assets.tcgdex.net/es/$id/high.png';
+    } else {
+      primaryImage = 'https://product-images.tcgplayer.com/fit-in/400x400/placeholder.jpg';
     }
 
-    altImages.add('https://product-images.tcgplayer.com/fit-in/400x400/placeholder.jpg');
+    // 2. ALTERNATIVAS LIVIANAS (Máximo 2 para velocidad sin timeouts de red)
+    final List<String> altImages = [];
+    if (id.isNotEmpty) {
+      altImages.add('https://assets.tcgdex.net/en/$id/high.png');
+    }
+    if (sId.isNotEmpty && lId.isNotEmpty) {
+      altImages.add('https://images.pokemontcg.io/$sId/${lId}_hires.png');
+    }
 
     final fallbackList = altImages.where((url) => url != primaryImage).toSet().toList();
 
@@ -107,8 +93,8 @@ class TcgdexCard {
       alternativeImages: fallbackList,
       category: json['category']?.toString() ?? 'Pokémon',
       rarity: json['rarity']?.toString() ?? 'Sin especificar',
-      localId: localId.isEmpty ? (id.contains('-') ? id.split('-').last : '') : localId,
-      setId: setId.isEmpty ? (id.contains('-') ? id.split('-').first : '') : setId,
+      localId: lId,
+      setId: sId,
       setName: json['set_name']?.toString() ?? '',
       hp: int.tryParse(json['hp']?.toString() ?? ''),
       types: parsedTypes,

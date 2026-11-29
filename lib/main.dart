@@ -103,40 +103,31 @@ class _NetworkImageWithRetryState extends State<NetworkImageWithRetry> {
             return const SizedBox.shrink();
           }
 
-          return GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () {
-              _retry();
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Reintentando descargar imagen...'),
-                  duration: Duration(seconds: 1),
-                  backgroundColor: Color(0xFFEA7424),
+          return Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: 0.25),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(
+                  Icons.style,
+                  size: 40,
+                  color: Color(0xFFFFB13B),
                 ),
-              );
-            },
-            child: Padding(
-              padding: const EdgeInsets.all(16.0),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Icon(
-                    Icons.refresh,
-                    size: 28,
-                    color: Color(0xFFFFB13B),
+                const SizedBox(height: 6),
+                const Text(
+                  'Vista previa no disponible',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: Colors.white70,
+                    fontSize: 10,
+                    fontWeight: FontWeight.bold,
                   ),
-                  const SizedBox(height: 4),
-                  const Text(
-                    'Tocar para descargar',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: Color(0xFFFFB13B),
-                      fontSize: 10,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
           );
         },
@@ -1339,23 +1330,11 @@ else
             Expanded(
               flex: 4,
               child: Center(
-                child: card.imageUrl.isNotEmpty
-                    ? Image.network(
-                        card.imageUrl,
-                        fit: BoxFit.contain,
-                        errorBuilder: (context, error, stackTrace) {
-                          return const Icon(
-                            Icons.style,
-                            size: 52,
-                            color: Colors.white,
-                          );
-                        },
-                      )
-                    : const Icon(
-                        Icons.style,
-                        size: 52,
-                        color: Colors.white,
-                      ),
+                child: buildCardImage(
+                  card.imageUrl,
+                  Icons.style,
+                  alternativeImages: card is TcgdexCard ? (card as TcgdexCard).alternativeImages : null,
+                ),
               ),
             ),
             const Spacer(),
@@ -2386,7 +2365,6 @@ class _SearchScreenState extends State<SearchScreen> {
           searchResults = fixedResults;
           isLoading = false;
         });
-        _precacheImages(fixedResults);
       }
     } catch (e) {
       if (mounted && seq == _searchSeq) {
@@ -2654,39 +2632,11 @@ class _SearchScreenState extends State<SearchScreen> {
                                           const SizedBox(height: 8),
                                           Expanded(
                                             child: Center(
-                                              child: card.imageUrl.isNotEmpty
-                                                  ? Image.network(
-                                                      card.imageUrl,
-                                                      fit: BoxFit.contain,
-                                                      errorBuilder:
-                                                          (_, _, _) {
-                                                        return Column(
-                                                          mainAxisAlignment: MainAxisAlignment.center,
-                                                          children: [
-                                                            const Icon(
-                                                              Icons.cloud_download_outlined,
-                                                              size: 32,
-                                                              color: Colors.white70,
-                                                            ),
-                                                            const SizedBox(height: 4),
-                                                            const Text(
-                                                              'Descargar imagen',
-                                                              textAlign: TextAlign.center,
-                                                              style: TextStyle(
-                                                                color: Colors.white70,
-                                                                fontSize: 9,
-                                                                fontWeight: FontWeight.bold,
-                                                              ),
-                                                            ),
-                                                          ],
-                                                        );
-                                                      },
-                                                    )
-                                                  : const Icon(
-                                                      Icons.image_not_supported,
-                                                      color: Colors.white54,
-                                                      size: 45,
-                                                    ),
+                                              child: buildCardImage(
+                                                card.imageUrl,
+                                                Icons.style,
+                                                alternativeImages: card.alternativeImages,
+                                              ),
                                             ),
                                           ),
                                           const SizedBox(height: 8),
@@ -4260,26 +4210,16 @@ class _CardDetailScreenState extends State<CardDetailScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Center(
-  child: card.imageUrl.isNotEmpty
-      ? InteractiveViewer(
-          minScale: 1,
-          maxScale: 5,
-          child: Image.network(
-            card.imageUrl,
-            height: 330,
-            fit: BoxFit.contain,
-            errorBuilder: (_, _, _) => const Icon(
-              Icons.image_not_supported,
-              color: Colors.white54,
-              size: 80,
-            ),
-          ),
-        )
-      : const Icon(
-          Icons.image_not_supported,
-          color: Colors.white54,
-          size: 80,
-        ),
+  child: InteractiveViewer(
+    minScale: 1,
+    maxScale: 5,
+    child: buildCardImage(
+      card.imageUrl,
+      Icons.style,
+      height: 330,
+      alternativeImages: card is TcgdexCard ? (card as TcgdexCard).alternativeImages : null,
+    ),
+  ),
 ),
             const SizedBox(height: 24),
             Text(
