@@ -2296,16 +2296,34 @@ class _SearchScreenState extends State<SearchScreen> {
   final TextEditingController searchController = TextEditingController();
   Timer? _debounce;
   List<TcgdexCard> searchResults = [];
-  List<String> categories = ['Todas', 'Legendaria', 'Épica', 'Rara', 'Especial'];
+  // Filtros alineados con los datos de TCGdex (categoría y rareza).
+  // Las etiquetas deben coincidir con las del backend (routers/cards.py).
+  final List<String> categories = const [
+    'Todas',
+    'Pokémon',
+    'Entrenador',
+    'Energía',
+    'Común',
+    'Poco común',
+    'Rara',
+    'Holo Rara',
+    'Ultra Rara',
+    'Rara Secreta',
+    'Promo',
+  ];
   String selectedCategory = 'Todas';
   bool isLoading = false;
   String? errorMessage;
+  int _searchSeq = 0;
+
+  // true cuando no hay texto escrito ni filtro elegido.
+  bool get _noInput =>
+      searchController.text.trim().isEmpty && selectedCategory == 'Todas';
 
   @override
   void initState() {
     super.initState();
     _performSearch();
-    _fetchCategories();
   }
 
   @override
@@ -2313,17 +2331,6 @@ class _SearchScreenState extends State<SearchScreen> {
     _debounce?.cancel();
     searchController.dispose();
     super.dispose();
-  }
-
-  Future<void> _fetchCategories() async {
-    try {
-      final fetched = await ApiService.getCategories();
-      if (mounted && fetched.isNotEmpty) {
-        setState(() {
-          categories = ['Todas', ...fetched.where((c) => c != 'Todas')];
-        });
-      }
-    } catch (_) {}
   }
 
   Future<void> _precacheImages(List<TcgdexCard> cards) async {
@@ -2348,8 +2355,11 @@ class _SearchScreenState extends State<SearchScreen> {
 
   Future<void> _performSearch() async {
     final query = searchController.text.trim();
+    final hasFilter = selectedCategory != 'Todas';
+    final seq = ++_searchSeq;
 
-    if (query.isEmpty) {
+    // Sin texto y sin filtro no hay nada que buscar.
+    if (query.isEmpty && !hasFilter) {
       setState(() {
         searchResults = [];
         errorMessage = null;
@@ -2370,7 +2380,8 @@ class _SearchScreenState extends State<SearchScreen> {
       );
       final fixedResults = analyzeAndFixCollectionImages(results);
 
-      if (mounted) {
+      // Se ignora la respuesta si el usuario ya cambió el texto o el filtro.
+      if (mounted && seq == _searchSeq) {
         setState(() {
           searchResults = fixedResults;
           isLoading = false;
@@ -2378,7 +2389,7 @@ class _SearchScreenState extends State<SearchScreen> {
         _precacheImages(fixedResults);
       }
     } catch (e) {
-      if (mounted) {
+      if (mounted && seq == _searchSeq) {
         setState(() {
           errorMessage = 'Error al conectar con TCGdex.';
           isLoading = false;
@@ -2542,7 +2553,7 @@ class _SearchScreenState extends State<SearchScreen> {
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Icon(
-                searchController.text.trim().isEmpty
+                _noInput
                     ? Icons.auto_awesome
                     : Icons.search_off,
                 size: 76,
@@ -2550,7 +2561,7 @@ class _SearchScreenState extends State<SearchScreen> {
               ),
               const SizedBox(height: 20),
               Text(
-                searchController.text.trim().isEmpty
+                _noInput
                     ? '¡Tu próxima carta te espera!'
                     : 'No encontramos esa carta',
                 textAlign: TextAlign.center,
@@ -2562,9 +2573,9 @@ class _SearchScreenState extends State<SearchScreen> {
               ),
               const SizedBox(height: 12),
               Text(
-                searchController.text.trim().isEmpty
+                _noInput
                     ? 'Explora el universo Pokémon y descubre nuevas cartas para tu colección.'
-                    : 'Intenta con otro nombre o explora las categorías.',
+                    : 'Intenta con otro nombre o cambia el filtro.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   color: Colors.white.withValues(alpha: 0.6),

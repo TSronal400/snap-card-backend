@@ -1,4 +1,5 @@
 
+import unicodedata
 from typing import List, Optional
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy import select, or_, text
@@ -11,23 +12,82 @@ from app.schemas import CardResponse, CardCreateRequest
 router = APIRouter(prefix="/cards", tags=["Cartas"])
 
 
+# FILTROS DE LA PANTALLA LUPA
+# Las etiquetas deben coincidir con los chips de SearchScreen (lib/main.dart).
+# Los valores salen de los datos reales de tcgdex_cards: category = Pokémon /
+# Entrenador / Energía, y rarity = Común, Uncommon, Rara, Ultra Rara, etc.
+CATEGORY_FILTERS = {
+    "pokémon": "Pokémon",
+    "entrenador": "Entrenador",
+    "energía": "Energía",
+}
+
+RARITY_FILTERS = {
+    "común": ["Común"],
+    "poco común": ["Uncommon", "Poco común"],
+    "rara": ["Rara"],
+    "holo rara": ["Holo Rara"],
+    "ultra rara": ["Ultra Rara"],
+    "rara secreta": ["Rara Secreta"],
+    "promo": ["Promo"],
+}
+
+
+def _normalize(value: str) -> str:
+    return unicodedata.normalize("NFC", value.strip()).lower()
+
+
+def build_tcgdex_filters(q: Optional[str], category: Optional[str]):
+    """Arma el WHERE y los parámetros de la búsqueda en tcgdex_cards."""
+    where_clauses = []
+    params = {}
+
+    text_query = (q or "").strip()
+    if text_query:
+        where_clauses.append(
+            "(name ILIKE :term OR id ILIKE :term OR set_name ILIKE :term)"
+        )
+        params["term"] = f"%{text_query}%"
+
+    key = _normalize(category) if category else ""
+    if key and key != "todas":
+        if key in CATEGORY_FILTERS:
+            where_clauses.append("lower(category) = lower(:cat)")
+            params["cat"] = CATEGORY_FILTERS[key]
+        elif key in RARITY_FILTERS:
+            placeholders = []
+            for i, name in enumerate(RARITY_FILTERS[key]):
+                params[f"r{i}"] = name
+                placeholders.append(f"lower(:r{i})")
+            where_clauses.append(f"lower(rarity) IN ({', '.join(placeholders)})")
+        else:
+            # Valor desconocido: se busca el texto en categoría o rareza.
+            where_clauses.append("(category ILIKE :cat OR rarity ILIKE :cat)")
+            params["cat"] = f"%{category.strip()}%"
+
+    return where_clauses, params, bool(text_query)
+
+
 # BUSCAR CARTAS EN EL CATÁLOGO TCGDEX DE SUPABASE
+# Funciona con texto, con un filtro, o con ambos a la vez.
 @router.get("/tcgdex/search")
 def search_external_cards(
-    q: str = Query(..., min_length=1),
+    q: Optional[str] = Query(None),
     category: Optional[str] = Query(None),
     db: Session = Depends(get_db)
 ):
-    search_term = f"%{q.strip()}%"
+    where_clauses, params, has_text = build_tcgdex_filters(q, category)
 
-    where_clauses = ["(name ILIKE :term OR id ILIKE :term OR set_name ILIKE :term)"]
-    params = {"term": search_term}
-
-    if category and category.strip() and category.lower() != "todas":
-        where_clauses.append("(category ILIKE :category OR rarity ILIKE :category)")
-        params["category"] = f"%{category.strip()}%"
+    # Sin texto y sin filtro no hay nada que buscar.
+    if not where_clauses:
+        return []
 
     where_str = " AND ".join(where_clauses)
+
+    if has_text:
+        order_by = "CASE WHEN name ILIKE :term THEN 0 ELSE 1 END, name ASC"
+    else:
+        order_by = "name ASC, id ASC"
 
     query = text(f"""
         SELECT
@@ -44,14 +104,9 @@ def search_external_cards(
             stage,
             illustrator
         FROM public.tcgdex_cards
-       WHERE {where_str}
-ORDER BY
-    CASE
-        WHEN name ILIKE :term THEN 0
-        ELSE 1
-    END,
-    name ASC
-LIMIT 50
+        WHERE {where_str}
+        ORDER BY {order_by}
+        LIMIT 50
     """)
 
     results = db.execute(
